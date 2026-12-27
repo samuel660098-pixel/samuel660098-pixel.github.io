@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.samuel660098_pixel.twa",
+      "sha256_cert_fingerprints": [
+        "0F:2D:74:60:FB:EC:18:EB:AC:EB:4F:2D:F3:00:9D:E7:14:8E:72:0D:EC:E4:0C:85:4E:7F:97:C1:7D:56:9C:DD"
+      ]
+    }
+  }
+]
