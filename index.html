@@ -1082,6 +1082,13 @@ o.g.position.lerp(V(p[0],p[1],p[2]),a);o.g.rotation.y+=Math.atan2(Math.sin(p[3]-
 o.hands.forEach((h,i)=>h.position.lerp(V(p[4+i*3],p[5+i*3],p[6+i*3]),a))}}
 // ---- proximity voice: each mic is a WebRTC call, placed in 3D where its avatar stands ----
 let micStream=null;const VOX=new Map(),VOX_RANGE=20;let voxMuted=false,voxMuteWas=false,voxLookT=0;
+// voice helpers: the mic stream to send (none while the server has blocked this player's voice)
+let voiceUntil=0;
+const voiceOut=()=>Date.now()<voiceUntil?null:micStream;
+function applyMic(){if(micStream)micStream.getAudioTracks().forEach(t=>t.enabled=!voxMuted&&Date.now()>=voiceUntil)}
+function voiceTick(){applyMic()}
+// server sign-up: does nothing until the moderation server is connected
+function regStep(){}
 function voxHook(p){p.on('call',c=>{voxSetup(c.peer,c);c.answer(voiceOut()||undefined)})}
 function voxSetup(id,call){voxDrop(id);const v={call,ok:false,t:performance.now(),occ:false};VOX.set(id,v);call.on('stream',s=>voxPlay(id,s));call.on('close',()=>voxDrop(id));call.on('error',()=>voxDrop(id))}
 function voxPlay(id,s){
