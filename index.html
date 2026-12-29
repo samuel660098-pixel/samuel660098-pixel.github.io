@@ -373,7 +373,11 @@ box(4.2,1.8,.16,mat('metal'),0,0,0,g);
 for(const z of[-.09,.09]){box(4.2,.2,.02,hazard,0,-s*.78,z,g);box(4.2,.12,.03,iron,0,s*.62,z,g);for(const x of[-1.4,0,1.4])box(.14,1.2,.03,dark,x,-s*.05,z,g);for(let i=0;i<9;i++)box(.07,.07,.04,iron,-1.9+i*.475,s*.62,z*1.2,g)}
 g.userData={s,y:1.8+s*.9};return g});
 const beacon=new T.MeshBasicMaterial({color:0x552200});box(.34,.16,.14,beacon,0,4.2,17.93,world);
-function doorStep(dt){const goal=shut?0:1;
+let wasBanned=false;
+function doorStep(dt){
+// a new ban brings the player back to the lobby and keeps the door locked
+if(banned){shut=true;if(!wasBanned){FG.quit();quitBtm()}}wasBanned=!!banned;
+const goal=shut?0:1;
 if(doorOpen!=goal){doorMoving=true;doorOpen=shut?Math.max(0,doorOpen-dt/.7):Math.min(1,doorOpen+dt/1.1)}else if(doorMoving){doorMoving=false;play('clank',1)}
 const e=doorOpen*doorOpen*(3-2*doorOpen),shake=doorMoving?Math.sin(performance.now()*.09)*.012:0;
 for(const g of doorHalf){g.position.y=g.userData.y+g.userData.s*e*1.86;g.position.x=shake*g.userData.s}
@@ -868,7 +872,7 @@ let SZ=1;const hist=[...Array(8)].map(()=>V()),vel=V();let hi=0,lastHead=V(),las
 const headPos=()=>{rig.updateMatrixWorld(true);return V().setFromMatrixPosition(cam.matrixWorld)};
 function goto(x,y,z){if(z==0&&typeof clearWounds=='function')try{clearWounds()}catch(e){}rig.position.set(x,y,z);vel.set(0,0,0);lastHead=headPos();lastPos.copy(rig.position);for(const h of hands){h.g.getWorldPosition(h.last);h.was=false}mons.forEach(m=>m.position.copy(m.home));grace=5}
 goto(0,.1,0);let lit=false,yWas=false;
-const toggle=()=>{shut=!shut;play('door')},doorPads=[];
+const toggle=()=>{if(banned){mineMsg('BANNED: THE LOBBY DOOR IS LOCKED');play('clank',.5);return}shut=!shut;play('door')},doorPads=[];
 for(const[pos,ry]of[[[2.82,1.4,17.96],Math.PI],[[1.955,1.45,19],-Math.PI/2]]){
 const g=grp(world,...pos);g.rotation.y=ry;const pm=c=>new T.MeshPhongMaterial({color:c,shininess:40}),lamp=new T.MeshBasicMaterial({color:0xff2a1a});
 box(.34,.52,.08,pm(0x3b3f45),0,0,0,g);box(.28,.28,.03,pm(0xe0a81c),0,-.06,.05,g);
@@ -1083,7 +1087,7 @@ o.hands.forEach((h,i)=>h.position.lerp(V(p[4+i*3],p[5+i*3],p[6+i*3]),a))}}
 // ---- proximity voice: each mic is a WebRTC call, placed in 3D where its avatar stands ----
 let micStream=null;const VOX=new Map(),VOX_RANGE=20;let voxMuted=false,voxMuteWas=false,voxLookT=0;
 // voice helpers: the mic stream to send (none while the server has blocked this player's voice)
-let voiceUntil=0;
+let voiceUntil=save.voiceBan||0;
 const voiceOut=()=>Date.now()<voiceUntil?null:micStream;
 function applyMic(){if(micStream)micStream.getAudioTracks().forEach(t=>t.enabled=!voxMuted&&Date.now()>=voiceUntil)}
 function voiceTick(){applyMic()}
@@ -1161,7 +1165,7 @@ function joinFriend(code){if(gm.mode||gm.inBtm){gm.mode=0;gm.seen='';apply({s:'o
 // ---- reports and bans: put your Render server address in MOD ----
 const MOD='https://kubed-reports.samuel660098.workers.dev';
 const REASONS=[['cheating','CHEATING'],['discrimination','DISCRIMINATION'],['toxicity','TOXICITY'],['harassment','HARASSMENT'],['name','BAD NAME'],['sexual','SEXUAL CONTENT']];
-let repFor=null,banned=0,banT=0;
+let repFor=null,banned=save.ban||0,banT=0;
 function sendReport(u,reason){repFor=null;save.muted[u]=1;store();
  pendingRep={v:[u,reason,save.uid],until:performance.now()+3000};
  roomReport(u,reason,save.uid);mineMsg('REPORT SENT');
@@ -1175,7 +1179,7 @@ function roomReport(t,why,by){
  if(why=='toxicity'){roomVoiceOff.add(t);mineMsg('A PLAYER\'S VOICE IS BLOCKED IN THIS ROOM')}
  else if(why=='name'){if(!renamedRoom.has(t))renamedRoom.set(t,'Kube'+(renamedRoom.size+1));mineMsg('A PLAYER WAS RENAMED')}
  else{roomBans.set(room+' '+t,Infinity);mineMsg('A PLAYER WAS BANNED FROM THIS ROOM')}}
-function banStep(dt){regStep();if(MOD&&R.xr.isPresenting&&(banT-=dt)<=0){banT=60;fetch(MOD+'/status?id='+save.uid).then(r=>r.json()).then(d=>{banned=d.until||0;voiceUntil=d.voiceUntil||0;
+function banStep(dt){regStep();if(MOD&&R.xr.isPresenting&&(banT-=dt)<=0){banT=60;fetch(MOD+'/status?id='+save.uid+'&name='+encodeURIComponent(save.name||'')).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{banned=d.until||0;save.ban=banned;save.voiceBan=d.voiceUntil||0;store();voiceUntil=d.voiceUntil||0;
  if(d.name&&save.name!=String(d.name).slice(0,10)){save.name=String(d.name).slice(0,10);store();mineMsg('YOUR NAME WAS CHANGED TO '+save.name)}
  if(banned&&home){home.destroy();home=null}}).catch(()=>{})}
  if(banned&&Date.now()>banned)banned=0;if(banned&&(banT%10)<dt)mineMsg('BANNED FROM ONLINE PLAY UNTIL '+new Date(banned).toLocaleDateString())}
