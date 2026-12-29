@@ -1087,8 +1087,10 @@ let voiceUntil=0;
 const voiceOut=()=>Date.now()<voiceUntil?null:micStream;
 function applyMic(){if(micStream)micStream.getAudioTracks().forEach(t=>t.enabled=!voxMuted&&Date.now()>=voiceUntil)}
 function voiceTick(){applyMic()}
-// server sign-up: does nothing until the moderation server is connected
-function regStep(){}
+// sign this player up with the report server, retrying every 30 seconds until it works
+let regDone=false,regBusy=false,regT=0;
+function regStep(){if(!MOD||regDone||regBusy||performance.now()<regT)return;regBusy=true;
+ fetch(MOD+'/hello',{method:'POST',body:JSON.stringify({id:save.uid})}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{save.num=d.num;store();regDone=true}).catch(()=>{regT=performance.now()+30000}).finally(()=>{regBusy=false})}
 function voxHook(p){p.on('call',c=>{voxSetup(c.peer,c);c.answer(voiceOut()||undefined)})}
 function voxSetup(id,call){voxDrop(id);const v={call,ok:false,t:performance.now(),occ:false};VOX.set(id,v);call.on('stream',s=>voxPlay(id,s));call.on('close',()=>voxDrop(id));call.on('error',()=>voxDrop(id))}
 function voxPlay(id,s){
@@ -1157,12 +1159,13 @@ const poll=()=>{for(const u in save.friends)talk(u,mine('who'));for(const u in s
 function addFriend(u){if(save.pending[u]){befriend(u,save.pending[u]);talk(u,mine('acc'))}else if(!save.friends[u]){save.sent[u]=1;store();talk(u,mine('req'))}}
 function joinFriend(code){if(gm.mode||gm.inBtm){gm.mode=0;gm.seen='';apply({s:'off',n:0,map:0,mon:'',kind:0,t:0,msg:''});gm.inBtm=false;goto(0,.1,0)}stopFind();save.code=code;entry=code.includes('-')?'':code;rejoin=true;show();mineMsg('JOINING '+code)}
 // ---- reports and bans: put your Render server address in MOD ----
-const MOD='';
+const MOD='https://kubed-reports.samuel660098.workers.dev';
 const REASONS=[['cheating','CHEATING'],['discrimination','DISCRIMINATION'],['toxicity','TOXICITY'],['harassment','HARASSMENT'],['name','BAD NAME'],['sexual','SEXUAL CONTENT']];
 let repFor=null,banned=0,banT=0;
 function sendReport(u,reason){repFor=null;save.muted[u]=1;store();
  pendingRep={v:[u,reason,save.uid],until:performance.now()+3000};
- roomReport(u,reason,save.uid);mineMsg('REPORT SENT')}
+ roomReport(u,reason,save.uid);mineMsg('REPORT SENT');
+ if(MOD)fetch(MOD+'/report',{method:'POST',body:JSON.stringify({target:u,by:save.uid,reason})}).then(r=>{if(!r.ok)throw 0}).catch(()=>mineMsg('REPORT COUNTED IN THIS ROOM ONLY'))}
 // counts unique reporters in this room; punishes when the threshold is reached
 function roomReport(t,why,by){
  if(!RR[why]||!UID.test(t)||!UID.test(by))return;
@@ -1173,7 +1176,7 @@ function roomReport(t,why,by){
  else if(why=='name'){if(!renamedRoom.has(t))renamedRoom.set(t,'Kube'+(renamedRoom.size+1));mineMsg('A PLAYER WAS RENAMED')}
  else{roomBans.set(room+' '+t,Infinity);mineMsg('A PLAYER WAS BANNED FROM THIS ROOM')}}
 function banStep(dt){regStep();if(MOD&&R.xr.isPresenting&&(banT-=dt)<=0){banT=60;fetch(MOD+'/status?id='+save.uid).then(r=>r.json()).then(d=>{banned=d.until||0;voiceUntil=d.voiceUntil||0;
- if(d.name){save.name=String(d.name).slice(0,10);store();mineMsg('YOUR NAME WAS CHANGED TO '+save.name)}
+ if(d.name&&save.name!=String(d.name).slice(0,10)){save.name=String(d.name).slice(0,10);store();mineMsg('YOUR NAME WAS CHANGED TO '+save.name)}
  if(banned&&home){home.destroy();home=null}}).catch(()=>{})}
  if(banned&&Date.now()>banned)banned=0;if(banned&&(banT%10)<dt)mineMsg('BANNED FROM ONLINE PLAY UNTIL '+new Date(banned).toLocaleDateString())}
 function lbRows(){if(repFor){const c=[7,2,2];return[{name:'REPORT '+repFor.name,rgb:c},...REASONS.map(([k,n])=>({name:n,rgb:c,b:[{t:'SEND',fn:()=>sendReport(repFor.u,k)}]})),{name:'CANCEL',rgb:c,b:[{t:'BACK',fn:()=>{repFor=null}}]}]}
